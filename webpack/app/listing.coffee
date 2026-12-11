@@ -33,6 +33,8 @@ import {
 import Table from "./components/Table.js"
 import TableColumnConfig from "./components/TableColumnConfig.js"
 import ToastNotification from "./components/Toast.js"
+import ViewSwitcher from "./components/ViewSwitcher.coffee"
+import ContainerizedView from "./components/ContainerizedView.coffee"
 
 import { DndProvider } from "react-dnd"
 import { HTML5Backend } from "react-dnd-html5-backend"
@@ -41,6 +43,14 @@ import ContextMenu from "./components/ContextMenu.js"
 import {useContextMenu} from "react-contexify"
 
 import "./listing.css"
+
+# Listings that offer the Cards | Table switcher. Matched against the
+# `form_id` or the `listing_identifier` of the listing root element.
+# Only the lab analyses listing of a sample. Do NOT use the form_id here: for
+# analyses it contains the sample id (e.g. "260001_lab_analyses").
+CARD_VIEW_LISTINGS = [
+  "Analysis-table_lab_analyses"
+]
 
 ###* DOCUMENT READY ENTRY POINT ###
 document.addEventListener "DOMContentLoaded", ->
@@ -122,6 +132,7 @@ class ListingController extends React.Component
     @applySavedFilter = @applySavedFilter.bind @
     @clearAppliedPreset = @clearAppliedPreset.bind @
     @resetView = @resetView.bind @
+    @setViewMode = @setViewMode.bind @
 
     # root element
     @root_el = @props.root_el
@@ -175,6 +186,8 @@ class ListingController extends React.Component
     @state =
       # alert messages
       messages: []
+      # table or cards view (table is the default)
+      view_mode: @read_view_mode()
       # loading indicator
       loading: yes
       # show column config toggle
@@ -1136,6 +1149,43 @@ class ListingController extends React.Component
         </span>
       }
     </div>
+
+  ###*
+   * Does this listing offer the cards view?
+   *
+   * @returns {boolean}
+  ###
+  supports_cards_view: ->
+    @form_id in CARD_VIEW_LISTINGS or @listing_identifier in CARD_VIEW_LISTINGS
+
+  ###*
+   * Read the stored view mode of this listing.
+   * Only an explicit "cards" selects the card view, everything else
+   * (nothing stored, unknown value, blocked storage) is the table.
+   *
+   * @returns {string} "cards" or "table"
+  ###
+  read_view_mode: ->
+    return "table" unless @supports_cards_view()
+    try
+      if window.localStorage.getItem("listing.view.#{@get_storage_id()}") is "cards"
+        return "cards"
+    catch e
+      # storage not available
+    return "table"
+
+  ###*
+   * Switch between table and cards view and remember the choice
+   *
+   * @param mode {string} "cards" or "table"
+  ###
+  setViewMode: (mode) ->
+    mode = if mode is "cards" then "cards" else "table"
+    try
+      window.localStorage.setItem("listing.view.#{@get_storage_id()}", mode)
+    catch e
+      # ignore storage errors
+    @setState {view_mode: mode}
 
   ###*
    * localStorage scope key for saved presets and other per-listing
@@ -2869,6 +2919,8 @@ class ListingController extends React.Component
     visible_columns = @get_visible_columns()
     item_count = @get_item_count()
     render_toolbar_top = @render_toolbar_top()
+    # cards only when explicitly selected, the table stays the default
+    TableComponent = if @state.view_mode is "cards" and @supports_cards_view() then ContainerizedView else Table
 
     return (
       <DndProvider backend={HTML5Backend}>
@@ -2884,12 +2936,17 @@ class ListingController extends React.Component
           {not render_toolbar_top and @state.loading and <Loader loading={@state.loading} />}
           {render_toolbar_top and
             <div className="row top-toolbar">
-              <div className="col-sm-8">
+              <div className="col-sm-8 d-flex align-items-center justify-content-between">
                 <FilterBar
                   className="filterbar nav nav-pills"
                   on_filter_button_clicked={@filterByState}
                   review_state={@state.review_state}
                   review_states={@state.review_states}/>
+                {if @supports_cards_view()
+                  <ViewSwitcher
+                    mode={@state.view_mode}
+                    onChange={@setViewMode} />
+                }
               </div>
               <div className="col-sm-1 text-right">
                 <Loader loading={@state.loading} />
@@ -2973,7 +3030,7 @@ class ListingController extends React.Component
                 id={@row_context_menu_id}
                 menu={@state.row_context_menu}
                 on_menu_item_click={@handleRowMenuAction} />
-              <Table
+              <TableComponent
                 className="contentstable table table-hover small"
                 form_id={@form_id}
                 allow_edit={@state.allow_edit}

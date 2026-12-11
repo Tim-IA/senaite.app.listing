@@ -1646,3 +1646,7 @@ selected elements from multiselect
   opacity: 1;
   background: rgba(0, 0, 0, .08);
 }
+
+.containerized-card.border-primary { background: #f4f8ff; }
+.containerized-card .interim-multi > div,
+.containerized-card .interim-multi select { display: inline-block; margin-right: .5rem; }
